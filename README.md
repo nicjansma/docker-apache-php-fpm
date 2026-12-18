@@ -6,7 +6,7 @@ Available at [hub.docker.com/r/nicjansma/apache-php-fpm](https://hub.docker.com/
 
 ## Packages
 
-* [PHP](https://www.php.net/) 7.2, 7.3, 7.4, 8.1 and 8.2
+* [PHP](https://www.php.net/) 7.2, 7.3, 7.4, 8.1, 8.2, 8.3, 8.4 and 8.5
   * Built on top of the `php:${PHP_VERSION}-fpm` packages
 * [Apache](https://httpd.apache.org/) 2.4.x
 * [Xdebug](https://xdebug.org/) 3.4.x for debugging, tracing and profiling
@@ -161,6 +161,9 @@ The following PHP versions are supported and tested:
 * 7.4 `nicjansma/apache-php-fpm:7.4`
 * 8.1 `nicjansma/apache-php-fpm:8.1`
 * 8.2 `nicjansma/apache-php-fpm:8.2`
+* 8.3 `nicjansma/apache-php-fpm:8.3`
+* 8.4 `nicjansma/apache-php-fpm:8.4`
+* 8.5 `nicjansma/apache-php-fpm:8.5`
 
 #### PHP Configuration
 
