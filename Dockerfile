@@ -26,6 +26,16 @@ ARG PHP_EXT_DEPS="apcu bcmath brotli bz2 calendar curl dba exif gd gettext gmp i
 # add install-php-extensions
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
 
+# EOL Debian releases (buster for PHP 7.2, bullseye for 7.3/7.4) have moved to archive.debian.org
+RUN . /etc/os-release \
+    && case "$VERSION_CODENAME" in \
+        stretch|buster|bullseye) \
+            sed -i -e 's|deb.debian.org|archive.debian.org|g' \
+                   -e 's|security.debian.org|archive.debian.org|g' \
+                   /etc/apt/sources.list \
+            && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive ;; \
+    esac
+
 # install dependencies and cleanup in one step
 RUN apt-get update -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -36,6 +46,12 @@ RUN apt-get update -y \
     && apt-get autoremove -y \
     && apt-get purge -y --auto-remove $BUILD_PACKAGE_DEPS \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/share/doc/* /var/log/dpkg.log
+
+# upgrade PEAR: older PHP images (<= 8.1) ship PEAR < 1.10.18, which can't decode
+# the chunked responses pecl.php.net now sends ("does not have REST info xml available")
+RUN curl -fsSL -o /tmp/PEAR.tgz https://pear.php.net/get/PEAR-1.10.18.tgz \
+    && pear install --force /tmp/PEAR.tgz \
+    && rm -f /tmp/PEAR.tgz
 
 #
 # Change user of www-data to :502
