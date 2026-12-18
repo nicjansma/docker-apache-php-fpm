@@ -112,6 +112,25 @@ It is expected this container will live behind a proxy such as [Traefik](https:/
 
 If you want to enable HTTP compression, you can set`APACHE_DISABLE_COMPRESSION=0`.
 
+#### Apache Extra Settings
+
+Additional Apache configuration directives can be appended to `apache2.conf` at container startup via the `APACHE_EXTRA_SETTINGS` runtime environment variable.
+
+The value is a comma-separated list of Apache directives.  Each comma is converted to a newline before the value is appended to `/etc/apache2/apache2.conf` (so each directive becomes its own line).
+
+For example, with `docker-compose.yml`:
+
+```yml
+    environment:
+      - APACHE_EXTRA_SETTINGS=Timeout 30,MaxKeepAliveRequests 1000,ServerTokens Prod
+```
+
+Or with `docker run`:
+
+```sh
+-e APACHE_EXTRA_SETTINGS="Timeout 30,MaxKeepAliveRequests 1000"
+```
+
 #### Apache Logging
 
 Apache logs will go to `/var/log/apache2/` in the container.  This container path can be mapped to a local path if desired.
@@ -407,6 +426,8 @@ Apache settings:
 * `APACHE_DISABLE_COMPRESSION=1`
 
 * `APACHE_LOG_NAME=www`
+
+* `APACHE_EXTRA_SETTINGS=` (comma-separated Apache directives appended to `apache2.conf`)
 
 PHP settings:
 

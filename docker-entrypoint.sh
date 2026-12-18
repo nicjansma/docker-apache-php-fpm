@@ -66,6 +66,18 @@ if [[ "$APACHE_DISABLE_COMPRESSION" -eq 1 ]]; then
     a2dismod brotli
 fi
 
+# apache extra settings
+if [[ -n "$APACHE_EXTRA_SETTINGS" ]]; then
+    echo Injecting APACHE_EXTRA_SETTINGS into apache2.conf...
+
+    APACHE_EXTRA_SETTINGS_BLOCK=$'\n# APACHE_EXTRA_SETTINGS\n'"${APACHE_EXTRA_SETTINGS//,/$'\n'}"$'\n'
+
+    awk -v block="$APACHE_EXTRA_SETTINGS_BLOCK" '
+        /^# Apache Extra settings will go here/ && !done { print block; done=1 }
+        { print }
+    ' /etc/apache2/apache2.conf > /etc/apache2/apache2.conf.new && mv /etc/apache2/apache2.conf.new /etc/apache2/apache2.conf
+fi
+
 # msmtp
 echo Modifying msmtp MSMTP_HOST=$MSMTP_HOST MSMTP_FROM=$MSMTP_FROM...
 sed -i "s/^host .*$/host ${MSMTP_HOST}/" /usr/local/etc/msmtprc
