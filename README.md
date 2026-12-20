@@ -16,6 +16,22 @@ Available at [hub.docker.com/r/nicjansma/apache-php-fpm](https://hub.docker.com/
 * [msmtp](https://wiki.debian.org/msmtp) for mail
 * Developer tools such as `curl` `ping` `nano` `rsync` `telnet` `unzip` `wget` and more
 
+### PHP 8.6
+
+PHP 8.6 images no longer ship `pear`/`pecl`, so extensions are installed with [IPE](https://github.com/mlocati/install-php-extensions) (available in the container as `ipe`) instead of the legacy [docker-php-extension-installer](https://github.com/mlocati/docker-php-extension-installer).
+
+The following extensions don't build on PHP 8.6 yet, and are **missing** from the 8.6 image:
+
+* `apcu`
+* `imagick`
+* `redis` (note: `php/conf.d/redis.ini` uses Redis for sessions, so sessions will not work)
+* `vips`
+* `xdebug`
+* `xmlrpc`
+* SPX (disabled in `spx.ini`)
+
+As each gains 8.6 support, remove it from `PHP_EXT_DEPS_UNSTABLE_86` in the `Dockerfile` so a build failure is caught.
+
 ## Features
 
 * Apache in Event MPM mode with PHP-FPM for fast dynamic web content

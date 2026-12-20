@@ -19,12 +19,21 @@ ARG BUILD_PACKAGE_DEPS="libcurl4-openssl-dev libjpeg-dev libpng-dev libssh2-1-de
 # PHP extensions
 ARG PHP_EXT_DEPS="apcu bcmath brotli bz2 calendar curl dba exif gd gettext gmp imagick intl json ldap luasandbox mbstring mongodb mysqli opcache pdo_mysql redis shmop snmp soap sockets ssh2 vips xdebug xml xmlrpc xsl zip zstd"
 
+# PHP extensions (from PHP_EXT_DEPS) not yet known to build on PHP >= 8.6.
+# On 8.6+ these are attempted one at a time; failures are reported but don't fail the build.
+# Remove an extension from this list once it's supported, so a failure breaks the build again.
+ARG PHP_EXT_DEPS_UNSTABLE_86="apcu imagick redis vips xdebug xmlrpc"
+
 #
 # Build repo
 #
 
-# add install-php-extensions
+# add install-php-extensions (legacy installer, used for PHP < 8.6)
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
+
+# add IPE, the rewritten installer (used for PHP >= 8.6, whose images no longer ship pear/pecl).
+# It understands the legacy install-php-extensions syntax.
+ADD --chmod=0755 https://github.com/mlocati/install-php-extensions/releases/latest/download/install-php-extensions /usr/local/bin/ipe
 
 # EOL Debian releases (buster for PHP 7.2, bullseye for 7.3/7.4) have moved to archive.debian.org
 RUN . /etc/os-release \
@@ -41,17 +50,33 @@ RUN apt-get update -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         $RUNTIME_PACKAGE_DEPS \
         $BUILD_PACKAGE_DEPS \
-    && install-php-extensions $PHP_EXT_DEPS \
+    && if [ "$(php -r 'echo PHP_VERSION_ID;')" -ge 80600 ]; then \
+        EXT_REQUIRED=""; \
+        for ext in $PHP_EXT_DEPS; do \
+            case " $PHP_EXT_DEPS_UNSTABLE_86 " in *" $ext "*) ;; *) EXT_REQUIRED="$EXT_REQUIRED $ext" ;; esac; \
+        done; \
+        ipe $EXT_REQUIRED || exit 1; \
+        EXT_FAILED=""; \
+        for ext in $PHP_EXT_DEPS_UNSTABLE_86; do \
+            case " $PHP_EXT_DEPS " in *" $ext "*) ipe "$ext" || EXT_FAILED="$EXT_FAILED $ext" ;; esac; \
+        done; \
+        echo "### PHP 8.6+ optional extensions that FAILED to install:${EXT_FAILED:- none}"; \
+    else \
+        install-php-extensions $PHP_EXT_DEPS || exit 1; \
+    fi \
     && apt-get clean \
     && apt-get autoremove -y \
     && apt-get purge -y --auto-remove $BUILD_PACKAGE_DEPS \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/share/doc/* /var/log/dpkg.log
 
 # upgrade PEAR: older PHP images (<= 8.1) ship PEAR < 1.10.18, which can't decode
-# the chunked responses pecl.php.net now sends ("does not have REST info xml available")
-RUN curl -fsSL -o /tmp/PEAR.tgz https://pear.php.net/get/PEAR-1.10.18.tgz \
-    && pear install --force /tmp/PEAR.tgz \
-    && rm -f /tmp/PEAR.tgz
+# the chunked responses pecl.php.net now sends ("does not have REST info xml available").
+# Newer images ship a fixed PEAR, and 8.6+ images don't ship PEAR at all.
+RUN if [ "$(php -r 'echo PHP_VERSION_ID;')" -lt 80200 ]; then \
+        curl -fsSL -o /tmp/PEAR.tgz https://pear.php.net/get/PEAR-1.10.18.tgz \
+        && pear install --force /tmp/PEAR.tgz \
+        && rm -f /tmp/PEAR.tgz; \
+    fi
 
 #
 # Change user of www-data to :502
@@ -119,7 +144,16 @@ WORKDIR /usr/lib
 ADD https://github.com/NoiseByNorthwest/php-spx/archive/refs/heads/master.zip php-spx-master.zip
 RUN unzip php-spx-master.zip && rm -f php-spx-master.zip
 RUN mv php-spx-master php-spx
-RUN cd /usr/lib/php-spx && phpize && ./configure && make && make install
+# SPX doesn't support PHP 8.6 yet: on 8.6+ a build failure disables SPX (in spx.ini) instead of failing the build
+RUN cd /usr/lib/php-spx \
+    && if phpize && ./configure && make && make install; then \
+        echo "### SPX installed"; \
+    elif [ "$(php -r 'echo PHP_VERSION_ID;')" -ge 80600 ]; then \
+        sed -i 's/^extension/;extension/' /usr/local/etc/php/conf.d/spx.ini; \
+        echo "### SPX FAILED to build on PHP 8.6+, disabled in spx.ini"; \
+    else \
+        exit 1; \
+    fi
 
 #
 # PHP-FPM
