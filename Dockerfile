@@ -45,7 +45,29 @@ RUN . /etc/os-release \
             && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive ;; \
     esac
 
-# install dependencies and cleanup in one step
+# upgrade PEAR: older PHP images (<= 8.1) ship PEAR < 1.10.18, which can't decode
+# the chunked responses pecl.php.net now sends ("does not have REST info xml available").
+# This must run before install-php-extensions, which uses pecl for many extensions.
+# PEAR's own dependencies are installed from local tarballs (--offline) so the old,
+# broken PEAR never has to fetch them from the channel itself.
+# Newer images ship a fixed PEAR, and 8.6+ images don't ship PEAR at all.
+RUN if [ "$(php -r 'echo PHP_VERSION_ID;')" -lt 80200 ]; then \
+        mkdir -p /tmp/pear-upgrade \
+        && cd /tmp/pear-upgrade \
+        && for pkg in Archive_Tar-1.6.0 Console_Getopt-1.4.3 Structures_Graph-1.2.0 XML_Util-1.4.5 PEAR-1.10.18; do \
+            curl -fsSL --retry 5 -o "$pkg.tgz" "https://pear.php.net/get/$pkg.tgz" || exit 1; \
+        done \
+        && pear install --force --offline \
+            Archive_Tar-1.6.0.tgz Console_Getopt-1.4.3.tgz Structures_Graph-1.2.0.tgz XML_Util-1.4.5.tgz PEAR-1.10.18.tgz \
+        && pear version \
+        && cd / \
+        && rm -rf /tmp/pear-upgrade; \
+    fi
+
+# install dependencies and cleanup in one step.
+# PHP 8.1: mongodb >= 2.6.0 requires PHP 8.2, and install-php-extensions does not pin it, so pin 2.5.11
+# PHP < 8.6: pecl intermittently fails to fetch PECL's REST metadata from its CDN
+# ("does not have REST xml available"), so retry; already-installed extensions are skipped on retry.
 RUN apt-get update -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         $RUNTIME_PACKAGE_DEPS \
@@ -62,21 +84,22 @@ RUN apt-get update -y \
         done; \
         echo "### PHP 8.6+ optional extensions that FAILED to install:${EXT_FAILED:- none}"; \
     else \
-        install-php-extensions $PHP_EXT_DEPS || exit 1; \
+        EXT_LIST="$PHP_EXT_DEPS"; \
+        if [ "$(php -r 'echo PHP_MAJOR_VERSION . PHP_MINOR_VERSION;')" = "81" ]; then \
+            EXT_LIST="$(echo " $EXT_LIST " | sed 's/ mongodb / mongodb-2.5.11 /')"; \
+        fi; \
+        attempt=1; \
+        until install-php-extensions $EXT_LIST; do \
+            [ $attempt -ge 4 ] && exit 1; \
+            echo "### install-php-extensions failed (attempt $attempt), retrying in $((attempt * 30))s"; \
+            sleep $((attempt * 30)); \
+            attempt=$((attempt + 1)); \
+        done; \
     fi \
     && apt-get clean \
     && apt-get autoremove -y \
     && apt-get purge -y --auto-remove $BUILD_PACKAGE_DEPS \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/share/doc/* /var/log/dpkg.log
-
-# upgrade PEAR: older PHP images (<= 8.1) ship PEAR < 1.10.18, which can't decode
-# the chunked responses pecl.php.net now sends ("does not have REST info xml available").
-# Newer images ship a fixed PEAR, and 8.6+ images don't ship PEAR at all.
-RUN if [ "$(php -r 'echo PHP_VERSION_ID;')" -lt 80200 ]; then \
-        curl -fsSL -o /tmp/PEAR.tgz https://pear.php.net/get/PEAR-1.10.18.tgz \
-        && pear install --force /tmp/PEAR.tgz \
-        && rm -f /tmp/PEAR.tgz; \
-    fi
 
 #
 # Change user of www-data to :502
