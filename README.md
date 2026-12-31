@@ -16,22 +16,6 @@ Available at [hub.docker.com/r/nicjansma/apache-php-fpm](https://hub.docker.com/
 * [msmtp](https://wiki.debian.org/msmtp) for mail
 * Developer tools such as `curl` `ping` `nano` `rsync` `telnet` `unzip` `wget` and more
 
-### PHP 8.6
-
-PHP 8.6 images no longer ship `pear`/`pecl`, so extensions are installed with [IPE](https://github.com/mlocati/install-php-extensions) (available in the container as `ipe`) instead of the legacy [docker-php-extension-installer](https://github.com/mlocati/docker-php-extension-installer).
-
-The following extensions don't build on PHP 8.6 yet, and are **missing** from the 8.6 image:
-
-* `apcu`
-* `imagick`
-* `redis` (note: `php/conf.d/redis.ini` uses Redis for sessions, so sessions will not work)
-* `vips`
-* `xdebug`
-* `xmlrpc`
-* SPX (disabled in `spx.ini`)
-
-As each gains 8.6 support, remove it from `PHP_EXT_DEPS_UNSTABLE_86` in the `Dockerfile` so a build failure is caught.
-
 ## Features
 
 * Apache in Event MPM mode with PHP-FPM for fast dynamic web content
@@ -46,7 +30,7 @@ As each gains 8.6 support, remove it from `PHP_EXT_DEPS_UNSTABLE_86` in the `Doc
 
 Apache 2.4.x is installed with the following modules enabled:
 
-```
+```text
 core_module (static)
 so_module (static)
 watchdog_module (static)
@@ -95,7 +79,7 @@ status_module (shared)
 
 A few default configuration directives are disabled:
 
-```
+```bash
 && a2disconf localized-error-pages \
 && a2disconf other-vhosts-access-log \
 && a2disconf serve-cgi-bin \
@@ -103,7 +87,7 @@ A few default configuration directives are disabled:
 
 And a few optional configuration directives are enabled (see `apache/conf-available`):
 
-```
+```bash
 && a2enconf charset \
 && a2enconf server-status \
 && a2enconf php-fpm \
@@ -180,7 +164,21 @@ The following PHP versions are supported and tested:
 * 8.3 `nicjansma/apache-php-fpm:8.3`
 * 8.4 `nicjansma/apache-php-fpm:8.4`
 * 8.5 `nicjansma/apache-php-fpm:8.5`
-* 8.5 `nicjansma/apache-php-fpm:8.6`
+* 8.6 `nicjansma/apache-php-fpm:8.6`
+
+### PHP 8.6
+
+PHP 8.6 images no longer ship `pear`/`pecl`, so extensions are installed with [IPE](https://github.com/mlocati/install-php-extensions) (available in the container as `ipe`) instead of the legacy [docker-php-extension-installer](https://github.com/mlocati/docker-php-extension-installer).
+
+The following extensions don't build on PHP 8.6 yet, and are **missing** from the 8.6 image:
+
+* `apcu`
+* `imagick`
+* `redis` (note: `php/conf.d/redis.ini` uses Redis for sessions, so sessions will not work)
+* `vips`
+* `xdebug`
+* `xmlrpc`
+* SPX (disabled in `spx.ini`)
 
 #### PHP Configuration
 
@@ -286,7 +284,9 @@ SPX can be enabled at runtime with `PHP_SPX_HTTP_KEY=abc123`. You should change 
 
 Activating SPX can be done by visiting a URL with `?SPX_KEY=abc123&SPX_UI_URI=/`:
 
+```text
 https://mydomain.com/?SPX_KEY=abc123&SPX_UI_URI=/
+```
 
 Once there, select _Enabled_ and future page navigations should be profiled.
 
@@ -591,5 +591,17 @@ networks:
 
 ## Version History
 
+* v1.1.0 - 2026-12-30
+  * Added PHP 8.3, 8.4 and 8.5
+  * Added PHP 8.6 (initial support, some extensions missing -- see [PHP 8.6](#php-86))
+  * Added `APACHE_EXTRA_SETTINGS` runtime environment variable
+  * Added PHP shell function hardening (`99-php2shell-hardening.ini`)
+  * Fixed builds for legacy PHP 7.x and <= 8.1
+  * Fixed builds for some PHP versions (`pecl` wrapper)
+  * Updated `build.sh` and `push.sh` scripts
+  * Added GitHub / Gitea Actions workflow for Docker builds
+* v1.0.1 - 2025-06-17
+  * README: Fixed note about `APACHE_DISABLE_COMPRESSION`
+  * Removed unused `supervisor/apache.conf`
 * v1.0.0 - 2025-06-11
   * Initial release
