@@ -38,17 +38,23 @@ jobs:
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
             arch: arm64
+    env:
+      # secrets can't be used directly in a step's `if`
+      HAS_DOCKERHUB_CREDS: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
-
+      # Log in before setup-buildx and the build, so pulls of moby/buildkit and the php
+      # base images are authenticated (not anonymous / rate limited) on PR builds too.
+      # Skipped when secrets aren't available (e.g. pull requests from forks).
       - name: Log in to Docker Hub
-        if: env.PUSH == 'true'
+        if: env.HAS_DOCKERHUB_CREDS == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
 
       - name: Build (and push by digest)
         id: build
@@ -101,13 +107,13 @@ jobs:
           pattern: digests-${{ matrix.php }}-*
           merge-multiple: true
 
-      - uses: docker/setup-buildx-action@v3
-
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
 
       - name: Create and push manifest
         working-directory: /tmp/digests
